@@ -79,6 +79,7 @@ async function makeAccounts(people) {
   const limit = stop && /TOO_MANY|QUOTA|EXCEED/i.test(stop.message);
   if (stop) say("bad", `${made} of ${people.length} accounts made. ${limit ? "Google allows about 100 new accounts an hour. Save these passwords now, wait an hour, and press the button again for the rest." : explain(stop)}`);
   else say("good", `${made} ${made === 1 ? "account is" : "accounts are"} ready. Save the starting passwords below now. They are not stored anywhere.`);
+  if (made) document.querySelector(".p-slips")?.scrollIntoView({ block: "center" });
 }
 const cell = (t) => `"${String(t).replace(/"/g, '""')}"`;
 function saveSlips() {
@@ -325,6 +326,8 @@ function peopleTab() {
   const who = h("select", {}, list.map(([e, p]) => h("option", { value: e }, `${e.split("@")[0]} (${p.section})`)));
   const what = h("select", {}, byOrder().map((id) => h("option", { value: id }, data.items[id].title)));
   const d = h("input", { type: "date", value: tz.day(new Date()) }), a = h("input", { type: "time", value: "14:00" }), b = h("input", { type: "time", value: "16:45" });
+  const d2 = h("input", { type: "date", value: d.value });
+  d.addEventListener("change", () => { if (!d2.value || d2.value < d.value) d2.value = d.value; });
   const extraRows = Object.entries(data.extras).flatMap(([e, x]) => Object.entries(x.items || {}).map(([id, w]) => [e, id, w]));
   return [
     h("p", {}, "Upload an Excel file with two columns, ", h("strong", {}, "username"), " and ", h("strong", {}, "section"), ". Other columns are ignored and never leave your computer. ", h("a", { href: "assets/class-list-template.xlsx", download: true }, "Download a template"), "."),
@@ -339,9 +342,10 @@ function peopleTab() {
       }, true)),
     h("h2", {}, "Make-up or extra time"),
     h("p", {}, "Gives one student one item at a time you choose. Other students cannot see this."),
-    list.length > 0 && data.items && h("div", { class: "p-row p-end" }, field("Student", who, "ex-who"), field("Item", what, "ex-what"), field("Date", d, "ex-d"), field("From", a, "ex-a"), field("To", b, "ex-b"),
+    list.length > 0 && data.items && h("div", { class: "p-row p-end" }, field("Student", who, "ex-who"), field("Item", what, "ex-what"), field("From date", d, "ex-d"), field("From time", a, "ex-a"), field("To date", d2, "ex-d2"), field("To time", b, "ex-b"),
       button("Give access", async () => {
-        const w = { open: tz.make(d.value, a.value), close: tz.make(d.value, b.value) };
+        if (![d, a, d2, b].every((x) => x.value)) return say("bad", "Fill in both dates and both times.");
+        const w = { open: tz.make(d.value, a.value), close: tz.make(d2.value, b.value) };
         if (!(w.close > w.open)) return say("bad", "The end must be after the start.");
         await change([api.put("extras", who.value, { items: { ...(data.extras[who.value]?.items || {}), [what.value]: w } })], "Access saved.");
       }, true)),
@@ -352,7 +356,7 @@ function peopleTab() {
     h("h2", {}, `Class list (${list.length})`),
     h("div", { class: "p-scroll p-tall" }, h("table", {}, h("thead", {}, h("tr", {}, ["Username", "Section", "Account", ""].map((t) => h("th", {}, t)))),
       h("tbody", {}, list.map(([e, p]) => h("tr", {}, h("td", {}, nameOf(e)), h("td", {}, p.section), h("td", {}, accountState(e)),
-        h("td", { class: "p-row" }, accountsOf(e).length > 0 && newPassword({ email: e, section: p.section }), button("Remove", () => change([api.del("roster", e), api.del("extras", e), ...(data.staff[e] ? [] : dropAccounts(e))], `${e} was removed.`))))))))];
+        h("td", { class: "p-row" }, accountsOf(e).length > 0 && newPassword({ email: e, section: p.section }), accountsOf(e).length === 0 && button("Create account", () => makeAccounts([{ email: e, section: p.section }])), button("Remove", () => change([api.del("roster", e), api.del("extras", e), ...(data.staff[e] ? [] : dropAccounts(e))], `${e} was removed.`))))))))];
 }
 
 // ---------------------------------------------------------------- TAs
@@ -365,7 +369,7 @@ function staffTab() {
       if (!user.value.trim() || !api.validEmail(email)) return say("bad", "Type a UNM username.");
       await change([api.put("staff", email, { role: "ta" })], `${email} is now a TA.`);
     }, true)),
-    h("ul", { class: "p-list" }, Object.keys(data.staff).sort().map((e) => h("li", { class: "p-line" }, h("span", { class: "p-title" }, e), h("span", { class: "p-tag" }, accountState(e)), h("span", { class: "p-row" }, accountsOf(e).length > 0 && newPassword({ email: e, section: "TA" }), button("Remove", () => change([api.del("staff", e), ...(data.roster[e] ? [] : dropAccounts(e))], `${e} is no longer a TA.`)))))),
+    h("ul", { class: "p-list" }, Object.keys(data.staff).sort().map((e) => h("li", { class: "p-line" }, h("span", { class: "p-title" }, e), h("span", { class: "p-tag" }, accountState(e)), h("span", { class: "p-row" }, accountsOf(e).length > 0 && newPassword({ email: e, section: "TA" }), accountsOf(e).length === 0 && button("Create account", () => makeAccounts([{ email: e, section: "TA" }])), button("Remove", () => change([api.del("staff", e), ...(data.roster[e] ? [] : dropAccounts(e))], `${e} is no longer a TA.`)))))),
     Object.keys(data.staff).length === 0 && h("p", {}, "No TAs yet."),
     accountBox(Object.keys(data.staff).sort().map((email) => ({ email, section: "TA" })), "TAs")];
 }
