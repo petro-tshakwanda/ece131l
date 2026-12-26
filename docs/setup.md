@@ -57,7 +57,7 @@ No luck with `git`? Press **Code**, then **Download ZIP** on the repository page
 
 ## Get this week's files
 
-The repository holds only the tools. Lessons, labs, and homework arrive when they open for you. First set your password on the [course materials](materials.md) page. Then, in the course folder:
+The repository holds only the tools. Lessons, labs, and homework arrive when they open for you. First sign in on the [course materials](materials.md) page and choose your own password. Then, in the course folder:
 
 ```bash
 python3 get.py            # shows what is open to you now

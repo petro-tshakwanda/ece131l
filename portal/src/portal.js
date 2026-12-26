@@ -15,20 +15,18 @@ function signInCard(message) {
   const pass = h("input", { id: "p-pass", name: "password", type: "password", autocomplete: "current-password", required: true });
   const stay = h("input", { id: "p-stay", type: "checkbox" });
   const go = h("button", { class: "md-button md-button--primary", type: "submit" }, "Sign in");
-  const first = h("button", { class: "md-button", type: "button" }, "First time or forgot password");
-  const busy = (b) => { go.disabled = first.disabled = b; };
-
   const form = h("form", { class: "p-card p-signin", onsubmit: async (ev) => {
     ev.preventDefault();
-    busy(true);
+    go.disabled = true;
+    show(out, note("info", "Signing in…"));
     try {
       const s = await api.signIn(user.value, pass.value, stay.checked);
-      if (!s.verified) {
+      if (s.address === cfg.instructor && !s.verified) {
         api.signOut();
-        show(out, note("info", "One more step. We sent a link to ", h("strong", {}, s.email), ". Open it to confirm your email, then sign in again."));
+        show(out, note("info", "Your email is not confirmed yet. Open the link sent to ", h("strong", {}, s.address), ", or make one yourself (website guide, step 5), then sign in again."));
       } else await start();
     } catch (e) { show(out, note("bad", explain(e))); }
-    busy(false);
+    go.disabled = false;
   } },
   h("h2", {}, "Sign in"),
   h("p", {}, "Lessons, labs, and homework open here as the course moves along."),
@@ -36,23 +34,49 @@ function signInCard(message) {
   h("p", { class: "p-hint" }, `The part of your UNM email before @${cfg.emailDomain}`),
   h("label", { for: "p-pass" }, "Password for this site"), pass,
   h("label", { class: "p-check", for: "p-stay" }, stay, " Keep me signed in. Not on a lab computer."),
-  h("div", { class: "p-row" }, go, first), out,
-  h("p", { class: "p-hint" }, "This is not your UNM password. Please choose a different one."));
-
-  first.addEventListener("click", async () => {
-    if (!user.value.trim()) { show(out, note("bad", "Type your UNM username first.")); user.focus(); return; }
-    busy(true);
-    try {
-      const email = await api.sendPasswordLink(user.value);
-      show(out, note("good", "Check ", h("strong", {}, email), ". Open the link in the message, choose a password, then come back and sign in. If it is not there in a few minutes, look in Junk."));
-    } catch (e) { show(out, note("bad", explain(e))); }
-    busy(false);
-  });
+  h("div", { class: "p-row" }, go), out,
+  h("p", { class: "p-hint" }, h("strong", {}, "First time?"), " Use the starting password from your instructor or TA. You will choose your own next. ",
+    h("strong", {}, "Forgot your password?"), " Ask the instructor for a new starting password."));
   show(box, message && note("info", message), form);
 }
 
-async function whoAmI(email) {
-  if (email === cfg.instructor) return { role: "instructor", email };
+function passwordCard(first) {
+  const out = h("div", {});
+  const one = h("input", { id: "p-new", type: "password", autocomplete: "new-password", required: true, minlength: "10" });
+  const two = h("input", { id: "p-new2", type: "password", autocomplete: "new-password", required: true });
+  const go = h("button", { class: "md-button md-button--primary", type: "submit" }, "Save my password");
+  const form = h("form", { class: "p-card p-signin", onsubmit: async (ev) => {
+    ev.preventDefault();
+    if (one.value.length < 10) return show(out, note("bad", "Use at least 10 characters."));
+    if (one.value !== two.value) return show(out, note("bad", "The two passwords are not the same."));
+    if (/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/.test(one.value)) return show(out, note("bad", "That looks like a starting password. Choose a new one of your own."));
+    go.disabled = true;
+    try {
+      await api.choosePassword(one.value);
+      if (first) {
+        const mine = await api.getDoc("logins", (await api.resume()).uid);
+        await api.save([api.put("logins", (await api.resume()).uid, { ...mine, changed: true })]);
+      }
+      await start();
+      box.prepend(note("good", "Your new password is saved."));
+    } catch (e) { show(out, note("bad", explain(e))); go.disabled = false; }
+  } },
+  h("h2", {}, first ? "Welcome! Choose your own password" : "Change your password"),
+  h("p", {}, first ? "The starting password works only until you do this." : "Use it the next time you sign in, also in the codespace."),
+  h("label", { for: "p-new" }, "New password"), one,
+  h("p", { class: "p-hint" }, "At least 10 characters. Three or four unrelated words work well. Do not use your UNM password."),
+  h("label", { for: "p-new2" }, "Type it again"), two,
+  h("div", { class: "p-row" }, go, h("button", { class: "md-button", type: "button", onclick: () => { if (first) { api.signOut(); signInCard(); } else route(); } }, first ? "Not now, sign out" : "Cancel")), out);
+  show(box, form);
+  one.focus();
+}
+
+async function whoAmI(s) {
+  if (s.address === cfg.instructor) return s.verified ? { role: "instructor", email: s.address } : { role: "none", email: s.address };
+  const login = await api.getDoc("logins", s.uid);
+  if (!login) return { role: "gone", email: s.address };
+  const email = login.email;
+  if (!login.changed) return { role: "new", email };
   if (await api.getDoc("staff", email)) return { role: "ta", email };
   const r = await api.getDoc("roster", email);
   return r ? { role: "student", email, section: r.section } : { role: "none", email };
@@ -64,6 +88,7 @@ function bar() {
     h("span", {}, h("strong", {}, who.email.split("@")[0]), label && ` · ${label}`),
     h("span", { class: "p-row" },
       who.role === "instructor" && h("a", { class: "md-button", href: "manage.html" }, "Manage the course"),
+      who.role !== "none" && h("button", { class: "md-button", type: "button", onclick: () => passwordCard(false) }, "Change password"),
       h("button", { class: "md-button", type: "button", onclick: () => { api.signOut(); location.hash = ""; signInCard("You are signed out."); } }, "Sign out")));
 }
 
@@ -139,7 +164,7 @@ async function page(id) {
 }
 
 function route() {
-  if (!who || who.role === "none") return;
+  if (!who || who.role === "none" || who.role === "new") return;
   const id = location.hash.slice(1).split("/")[0];
   if (items[id]) page(id); else home();
 }
@@ -151,9 +176,11 @@ async function start() {
   const s = await api.resume();
   if (!s) return signInCard(location.hash.length > 1 && "Sign in to open that page.");
   show(box, note("info", "Loading…"));
-  who = await whoAmI(s.email);
+  who = await whoAmI(s);
+  if (who.role === "new") return passwordCard(true);
+  if (who.role === "gone") { who = null; api.signOut(); return signInCard("This account was replaced or removed. If you have a new starting password, use it here. If not, ask the instructor."); }
   if (who.role === "none") {
-    show(box, bar(), note("info", `You are signed in as ${s.email}, but this address is not on the class list. Ask the instructor to add you, then reload this page.`));
+    show(box, bar(), note("info", `You are signed in as ${who.email.split("@")[0]}, but this account is not on the class list. Ask the instructor to add you, then reload this page.`));
     return;
   }
   await load();

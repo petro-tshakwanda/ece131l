@@ -17,8 +17,10 @@ export const show = (box, ...kids) => box.replaceChildren(...kids.flat(9).filter
 export function explain(e) {
   const m = String(e?.message || e);
   const table = [
-    [/INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND/, "The username or password is not right. If this is your first visit, use “First time or forgot password”."],
+    [/INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND/, "The username or password is not right. If you forgot your password, ask the instructor for a new starting password."],
     [/TOO_MANY_ATTEMPTS|EXCEED|QUOTA/i, "Too many tries for now. Wait a few minutes, then try again."],
+    [/TOO_OLD|TOKEN_EXPIRED|INVALID_ID_TOKEN/, "Please sign out, sign in again, and then change your password."],
+    [/WEAK_PASSWORD/, "Choose a longer password."],
     [/USER_DISABLED/, "This account is turned off. Ask the instructor."],
     [/INVALID_EMAIL|MISSING_EMAIL/, "That does not look like a UNM username."],
     [/OPERATION_NOT_ALLOWED|PASSWORD_LOGIN_DISABLED|CONFIGURATION_NOT_FOUND/, "Email and password sign-in is not turned on in Firebase yet (setup step 3)."],

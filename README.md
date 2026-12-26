@@ -22,7 +22,7 @@ python3 check.py labs/lab01/temperature.c   # test a program
 | `get.py` | brings the lessons, labs, and homework that are open to you |
 | `check.py` | tests your program |
 | `portal/src/` | source of the sign-in and instructor pages. After a change: `npm install`, then `npm run build` in `portal/` |
-| `firebase/` | the rules that decide who can open what, and 37 tests of them |
+| `firebase/` | the rules that decide who can open what, and tests of them |
 | `course.json` | dates of the term. After a change: `python3 tools/make_schedule.py` |
 
 Lessons, labs, and exams are **not** in this repository, because everything here is public. Do not add them. `docs/portal-config.json` holds the public address of the course database; it is not a password.

@@ -119,3 +119,13 @@ a.p-item:hover { background: var(--soft); } a.p-item .p-title { font-weight: 600
 @media (max-width: 44em) { .bio { grid-template-columns: minmax(0, 1fr); } .bio img { max-width: 12rem; } .facts > div { border-right: 0; border-bottom: 1px solid var(--line); } }
 @media (max-width: 76.1875em) { .md-header__inner { min-height: 2.8rem; } .md-header__button.md-logo { display: block; margin: 0 auto 0 0; } .md-header__button.md-logo img { height: 2rem; } .md-header__title { display: none; } .md-nav--primary .md-nav__title[for="__drawer"] { background: #fff; color: #232326; } .md-nav--primary .md-nav__title .md-logo img { height: 2.2rem; width: auto; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Starting passwords */
+.p-slips { border-color: var(--cherry); } #p-print { display: none; }
+.p-scroll td.p-row { margin: 0; flex-wrap: nowrap; }
+@media print {
+  body:has(#p-print) > *:not(#p-print) { display: none !important; }
+  #p-print { display: grid; grid-template-columns: 1fr 1fr; gap: 0; color: #000; background: #fff; font: 11pt/1.4 sans-serif; }
+  .p-slip { border: 1px dashed #777; padding: 5mm; break-inside: avoid; } .p-slip p { margin: 1.5mm 0; } .p-slip code { font: 700 13pt monospace; }
+}
+.p-field { min-width: 0; max-width: 100%; }

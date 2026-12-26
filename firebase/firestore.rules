@@ -5,15 +5,18 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Students and TAs: the instructor's page makes each account and records its
+    // ID in "logins". An account that someone makes on their own is not there,
+    // so it can see nothing, whatever name it uses.
     function signedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return request.auth != null && exists(/databases/$(database)/documents/logins/$(request.auth.uid));
     }
     function me() {
-      return request.auth.token.email;
+      return get(/databases/$(database)/documents/logins/$(request.auth.uid)).data.email;
     }
     // The course owner. Change this address if the course changes hands.
     function isInstructor() {
-      return signedIn() && me() == 'pmushidi@unm.edu';
+      return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email == 'pmushidi@unm.edu';
     }
     function isTA() {
       return signedIn() && exists(/databases/$(database)/documents/staff/$(me()));
@@ -71,6 +74,13 @@ service cloud.firestore {
     match /settings/{id} {
       allow read: if isMember();
       allow write: if isInstructor();
+    }
+
+    // Which account belongs to whom. The owner may only mark that they chose a password.
+    match /logins/{id} {
+      allow get: if isInstructor() || (request.auth != null && request.auth.uid == id);
+      allow update: if isInstructor() || (request.auth != null && request.auth.uid == id && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['changed']) && request.resource.data.changed == true);
+      allow list, create, delete: if isInstructor();
     }
 
     // People. Students can see only their own entry.

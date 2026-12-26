@@ -27,7 +27,7 @@ hide: [navigation, toc]
 
 1. **Look at the [schedule](schedule.md)** to see how the weeks fit together.
 2. **Read the [syllabus](syllabus.md)** and sign the acknowledgment in UNM Canvas.
-3. **Set your password** on the [course materials](materials.md) page. Type your UNM username and press "First time or forgot password". The link comes to your UNM email.
+3. **Sign in** on the [course materials](materials.md) page. Use your UNM username and the starting password that your instructor or TA gives you, then choose your own password.
 4. **Get ready to program.** The [setup page](setup.md) has a few ways. The first works in your browser, with nothing to install.
 
 If a step does not work after 20 minutes, stop and ask a TA or the instructor. Setup problems are common, and they are not a sign of anything.

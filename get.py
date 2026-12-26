@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 CFG = json.loads((ROOT / "docs" / "portal-config.json").read_text(encoding="utf-8-sig"))
 
 
-def web(url, body=None, token=None):
+def web(url, body=None, token=None, soft=False):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -32,7 +32,9 @@ def web(url, body=None, token=None):
         except (ValueError, KeyError, TypeError):
             text = f"error {e.code}"
         if "INVALID" in text or "NOT_FOUND" in text:
-            sys.exit("The username or password is not right. First visit? Set a password on the course website.")
+            if soft:
+                return None
+            sys.exit("The username or password is not right.")
         sys.exit("The course server answered: " + text)
     except urllib.error.URLError as e:
         sys.exit(f"No connection: {e.reason}")
@@ -54,13 +56,28 @@ class Course:
     def __init__(self, user, password):
         self.email = user if "@" in user else f"{user}@{CFG['emailDomain']}"
         base = CFG.get("authBase", "https://identitytoolkit.googleapis.com")
-        r = web(f"{base}/v1/accounts:signInWithPassword?key={CFG['apiKey']}",
-                {"email": self.email, "password": password, "returnSecureToken": True})
-        if not r:
-            sys.exit("Could not sign in.")
-        self.token = r["idToken"]
         self.base = (CFG.get("dbBase", "https://firestore.googleapis.com")
                      + f"/v1/projects/{CFG['projectId']}/databases/(default)/documents/")
+        own = "@" + CFG["emailDomain"]
+        name = self.email[:-len(own)] if self.email.endswith(own) else self.email.replace("@", "_at_")
+        tries = [f"{name}.{n}@{CFG['projectId']}.firebaseapp.com" for n in range(1, 7)]
+        if self.email == CFG["instructor"]:
+            tries = [self.email]
+        for address in tries:
+            r = web(f"{base}/v1/accounts:signInWithPassword?key={CFG['apiKey']}",
+                    {"email": address, "password": password, "returnSecureToken": True}, soft=True)
+            if not r:
+                continue
+            self.token = r["idToken"]
+            if self.email == CFG["instructor"]:
+                return
+            login = self.doc("logins/" + r["localId"])
+            if login:
+                self.email = login["email"]
+                if not login.get("changed"):
+                    sys.exit("First sign in on the course website and choose your own password. Then run this again.")
+                return
+        sys.exit("The username or password is not right. If you forgot it, ask the instructor for a new starting password.")
 
     def doc(self, path):
         r = web(self.base + urllib.parse.quote(path), token=self.token)
@@ -71,7 +88,7 @@ class Course:
         while True:
             r = web(f"{self.base}{name}?pageSize=300&pageToken={urllib.parse.quote(page)}", token=self.token)
             if r is None:
-                sys.exit("You are signed in, but not on the class list. Confirm your email on the website, or ask the instructor.")
+                sys.exit("You are signed in, but not on the class list. Ask the instructor.")
             for d in r.get("documents", []):
                 out[d["name"].split("/")[-1]] = {k: value(v) for k, v in d.get("fields", {}).items()}
             page = r.get("nextPageToken", "")

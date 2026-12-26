@@ -39,8 +39,8 @@ const sectionIds = () => Object.keys(data.sections).sort();
 const section = (s) => String(s ?? "").trim().replace(/^(section|sec\.?)\s*/i, "").replace(/\.0+$/, "").padStart(3, "0");
 
 async function reload() {
-  const [items, releases, roster, staff, extras, settings] = await Promise.all(["items", "releases", "roster", "staff", "extras", "settings"].map(api.listDocs));
-  data = { items, releases, roster, staff, extras, sections: settings.sections?.list || DEFAULT_SECTIONS, term: settings.term || { firstMonday: "2027-01-18", breakAfter: 8 }, isNew: !settings.sections };
+  const [items, releases, roster, staff, extras, settings, logins] = await Promise.all(["items", "releases", "roster", "staff", "extras", "settings", "logins"].map(api.listDocs));
+  data = { items, releases, roster, staff, extras, logins, sections: settings.sections?.list || DEFAULT_SECTIONS, term: settings.term || { firstMonday: "2027-01-18", breakAfter: 8 }, isNew: !settings.sections };
 }
 async function change(writes, text) {
   await api.save(writes);
@@ -48,6 +48,75 @@ async function change(writes, text) {
   draw();
   say("good", text);
 }
+
+// ---------------------------------------------------------------- accounts
+const nameOf = (email) => (email.endsWith(`@${cfg.emailDomain}`) ? email.split("@")[0] : email);
+const accountsOf = (email) => Object.entries(data.logins).filter(([, x]) => x.email === email);
+const dropAccounts = (email) => accountsOf(email).map(([uid]) => api.del("logins", uid));
+const accountState = (email) => { const a = accountsOf(email)[0]; return !a ? "No account" : a[1].changed ? "Active" : "Has not signed in yet"; };
+// Starting passwords live only here, in this page, until the instructor has saved them.
+let slips = [], slipsSaved = true;
+addEventListener("beforeunload", (e) => { if (!slipsSaved) e.preventDefault(); });
+const siteUrl = () => new URL("materials.html", document.baseURI).href;
+const letter = (x) => `Your account for the ECE 131L course website. Page: ${siteUrl()} Username: ${nameOf(x.email)} Starting password: ${x.password} You will choose your own password when you first sign in.`;
+
+async function makeAccounts(people) {
+  let made = 0, stop = null;
+  for (const [i, p] of people.entries()) {
+    say("info", `Making account ${i + 1} of ${people.length}. Keep this page open…`);
+    try {
+      const old = accountsOf(p.email);
+      const password = api.startingPassword();
+      const { uid, n } = await api.createAccount(p.email, password, Math.max(0, ...old.map(([, x]) => x.n || 0)) + 1);
+      await api.save([...old.map(([id]) => api.del("logins", id)), api.put("logins", uid, { email: p.email, n, changed: false })]);
+      slips = [...slips.filter((x) => x.email !== p.email), { ...p, password }];
+      slipsSaved = false;
+      made++;
+    } catch (e) { stop = e; break; }
+  }
+  await reload();
+  draw();
+  const limit = stop && /TOO_MANY|QUOTA|EXCEED/i.test(stop.message);
+  if (stop) say("bad", `${made} of ${people.length} accounts made. ${limit ? "Google allows about 100 new accounts an hour. Save these passwords now, wait an hour, and press the button again for the rest." : explain(stop)}`);
+  else say("good", `${made} ${made === 1 ? "account is" : "accounts are"} ready. Save the starting passwords below now. They are not stored anywhere.`);
+}
+const cell = (t) => `"${String(t).replace(/"/g, '""')}"`;
+function saveSlips() {
+  const rows = [["username", "email", "section", "starting_password", "message"], ...slips.map((x) => [nameOf(x.email), x.email, x.section, x.password, letter(x)])];
+  const a = h("a", { href: URL.createObjectURL(new Blob(["\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" })), download: "ece131l-starting-passwords-PRIVATE.csv" });
+  document.body.append(a); a.click(); a.remove();
+  slipsSaved = true;
+}
+function printSlips() {
+  document.getElementById("p-print")?.remove();
+  document.body.append(h("div", { id: "p-print" }, slips.map((x) => h("div", { class: "p-slip" },
+    h("strong", {}, `ECE 131L course website, section ${x.section}`), h("p", {}, siteUrl()),
+    h("p", {}, "Username: ", h("code", {}, nameOf(x.email))), h("p", {}, "Starting password: ", h("code", {}, x.password)),
+    h("p", {}, "You will choose your own password when you first sign in.")))));
+  print();
+  slipsSaved = true;
+}
+function slipBox() {
+  if (!slips.length) return null;
+  return h("div", { class: "p-card p-slips" }, h("h2", {}, `Starting passwords (${slips.length})`),
+    h("p", {}, "Save or print these before you leave this page. They cannot be shown again. Give each person only their own."),
+    h("div", { class: "p-row" }, button("Download list for Excel (.csv)", saveSlips, true), button("Print slips to hand out", printSlips),
+      button("Clear", () => { if (slipsSaved || confirm("You have not saved these passwords. Clear them anyway?")) { slips = []; slipsSaved = true; draw(); } })),
+    h("div", { class: "p-scroll p-tall" }, h("table", {}, h("thead", {}, h("tr", {}, ["Username", "Section", "Starting password", ""].map((t) => h("th", {}, t)))),
+      h("tbody", {}, slips.map((x) => h("tr", {}, h("td", {}, nameOf(x.email)), h("td", {}, x.section), h("td", {}, h("code", {}, x.password)),
+        h("td", {}, button("Copy message", async () => { await navigator.clipboard.writeText(letter(x)); say("good", `Message for ${nameOf(x.email)} copied.`); }))))))));
+}
+function accountBox(people, word) {
+  const missing = people.filter((p) => !accountsOf(p.email).length);
+  return [h("h2", {}, "Accounts"),
+    h("p", {}, missing.length ? `${missing.length} of ${people.length} ${word} have no account yet. This makes one for each, with a random starting password. No email is sent.` : people.length ? `All ${people.length} ${word} have an account.` : `Add ${word} first.`),
+    missing.length > 0 && h("div", { class: "p-row" }, button(`Create ${missing.length} ${missing.length === 1 ? "account" : "accounts"}`, () => makeAccounts(missing), true)),
+    slipBox()];
+}
+const newPassword = (p) => button("New password", async () => {
+  if (!confirm(`Make a new starting password for ${nameOf(p.email)}? The old password stops working at once.`)) return;
+  await makeAccounts([p]);
+});
 
 // ---------------------------------------------------------------- open materials
 function describe(id) {
@@ -245,7 +314,7 @@ function peopleTab() {
           button("Add or update these students", () => change(adds, `${n} students saved.`), true),
           gone.length > 0 && button(`Replace the class list (removes ${gone.length})`, async () => {
             if (!confirm(`Remove ${gone.length} students who are not in this file? They lose access at once.`)) return;
-            await change([...adds, ...gone.flatMap((e) => [api.del("roster", e), api.del("extras", e)])], `The class list now has ${n} students.`);
+            await change([...adds, ...gone.flatMap((e) => [api.del("roster", e), api.del("extras", e), ...(data.staff[e] ? [] : dropAccounts(e))])], `The class list now has ${n} students.`);
           }))));
     } catch (e) { show(preview, h("p", { class: "p-note p-bad" }, `Could not read that file. ${explain(e)}`)); }
   });
@@ -260,6 +329,7 @@ function peopleTab() {
   return [
     h("p", {}, "Upload an Excel file with two columns, ", h("strong", {}, "username"), " and ", h("strong", {}, "section"), ". Other columns are ignored and never leave your computer. ", h("a", { href: "assets/class-list-template.xlsx", download: true }, "Download a template"), "."),
     field("Excel (.xlsx) or .csv file", file, "class-file"), preview,
+    accountBox(list.map(([email, p]) => ({ email, section: p.section })), "students"),
     h("h2", {}, "Add one student"),
     h("div", { class: "p-row p-end" }, field("UNM username", user, "one-user"), field("Section", sec, "one-section"),
       button("Add", async () => {
@@ -280,9 +350,9 @@ function peopleTab() {
       return change([Object.keys(items).length ? api.put("extras", e, { items }) : api.del("extras", e)], "Removed.");
     })))),
     h("h2", {}, `Class list (${list.length})`),
-    h("div", { class: "p-scroll p-tall" }, h("table", {}, h("thead", {}, h("tr", {}, ["Username", "Section", ""].map((t) => h("th", {}, t)))),
-      h("tbody", {}, list.map(([e, p]) => h("tr", {}, h("td", {}, e.endsWith(`@${cfg.emailDomain}`) ? e.split("@")[0] : e), h("td", {}, p.section),
-        h("td", {}, button("Remove", () => change([api.del("roster", e), api.del("extras", e)], `${e} was removed.`))))))))];
+    h("div", { class: "p-scroll p-tall" }, h("table", {}, h("thead", {}, h("tr", {}, ["Username", "Section", "Account", ""].map((t) => h("th", {}, t)))),
+      h("tbody", {}, list.map(([e, p]) => h("tr", {}, h("td", {}, nameOf(e)), h("td", {}, p.section), h("td", {}, accountState(e)),
+        h("td", { class: "p-row" }, accountsOf(e).length > 0 && newPassword({ email: e, section: p.section }), button("Remove", () => change([api.del("roster", e), api.del("extras", e), ...(data.staff[e] ? [] : dropAccounts(e))], `${e} was removed.`))))))))];
 }
 
 // ---------------------------------------------------------------- TAs
@@ -295,8 +365,9 @@ function staffTab() {
       if (!user.value.trim() || !api.validEmail(email)) return say("bad", "Type a UNM username.");
       await change([api.put("staff", email, { role: "ta" })], `${email} is now a TA.`);
     }, true)),
-    h("ul", { class: "p-list" }, Object.keys(data.staff).sort().map((e) => h("li", { class: "p-line" }, h("span", { class: "p-title" }, e), button("Remove", () => change([api.del("staff", e)], `${e} is no longer a TA.`))))),
-    Object.keys(data.staff).length === 0 && h("p", {}, "No TAs yet.")];
+    h("ul", { class: "p-list" }, Object.keys(data.staff).sort().map((e) => h("li", { class: "p-line" }, h("span", { class: "p-title" }, e), h("span", { class: "p-tag" }, accountState(e)), h("span", { class: "p-row" }, accountsOf(e).length > 0 && newPassword({ email: e, section: "TA" }), button("Remove", () => change([api.del("staff", e), ...(data.roster[e] ? [] : dropAccounts(e))], `${e} is no longer a TA.`)))))),
+    Object.keys(data.staff).length === 0 && h("p", {}, "No TAs yet."),
+    accountBox(Object.keys(data.staff).sort().map((email) => ({ email, section: "TA" })), "TAs")];
 }
 
 // ---------------------------------------------------------------- content
@@ -328,7 +399,7 @@ function draw() {
     h("div", { class: "p-bar" }, h("span", {}, h("strong", {}, "Instructor")), h("span", { class: "p-row" }, h("a", { class: "md-button", href: "materials.html" }, "See the materials"), button("Sign out", () => { api.signOut(); location.href = "materials.html"; }))),
     data.isNew && h("div", { class: "p-card" }, h("h2", {}, "First-time setup"), h("p", {}, `Adds sections ${Object.keys(DEFAULT_SECTIONS).sort().join(", ")} and the TAs ${START_TAS.join(" and ")}. You can change all of it later.`),
       button("Set up the course", () => change([api.put("settings", "sections", { list: DEFAULT_SECTIONS }), api.put("settings", "term", data.term), ...START_TAS.map((u) => api.put("staff", api.toEmail(u), { role: "ta" }))], "The course is set up. Next: the Content tab."), true)),
-    h("nav", { class: "p-tabs", "aria-label": "Course management" }, Object.entries(TABS).map(([k, t]) => h("button", { type: "button", "aria-current": k === tab ? "page" : null, onclick: () => { tab = k; show(msg); draw(); } }, t))),
+    h("nav", { class: "p-tabs", "aria-label": "Course management" }, Object.entries(TABS).map(([k, t]) => h("button", { type: "button", "aria-current": k === tab ? "page" : null, onclick: async () => { tab = k; say("info", "Loading…"); try { await reload(); show(msg); } catch (e) { say("bad", explain(e)); } if (tab === k) draw(); } }, t))),
     msg, h("div", { class: "p-panel" }, body));
 }
 
@@ -340,7 +411,7 @@ function draw() {
     if (!api.isConfigured()) return show(box, h("p", { class: "p-note p-info" }, "Sign-in is not connected yet. Follow the setup guide."));
     const s = await api.resume();
     if (!s) return show(box, h("p", { class: "p-note p-info" }, h("a", { href: "materials.html" }, "Sign in"), " as the instructor first, then open this page again."));
-    if (s.email !== cfg.instructor) return show(box, h("p", { class: "p-note p-info" }, "This page is for the instructor. ", h("a", { href: "materials.html" }, "Go to the course materials"), "."));
+    if (s.address !== cfg.instructor || !s.verified) return show(box, h("p", { class: "p-note p-info" }, "This page is for the instructor. ", h("a", { href: "materials.html" }, "Go to the course materials"), "."));
     await reload();
     draw();
   } catch (e) { show(box, h("p", { class: "p-note p-bad" }, explain(e))); }
