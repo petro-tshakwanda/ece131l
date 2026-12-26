@@ -1,0 +1,22 @@
+name: Check who can open what
+on:
+  push:
+    paths: ["firebase/**", ".github/workflows/check-access.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Test the access rules on a practice copy
+        working-directory: firebase
+        run: npx --yes firebase-tools@16 emulators:exec --only firestore --project demo-ece131l "node rules.test.mjs"

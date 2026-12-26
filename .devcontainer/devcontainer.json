@@ -1,0 +1,17 @@
+{
+  "name": "ECE 131L",
+  "image": "mcr.microsoft.com/devcontainers/cpp:ubuntu-24.04",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-vscode.cpptools"],
+      "settings": {
+        "editor.fontSize": 15,
+        "editor.formatOnSave": false,
+        "editor.inlineSuggest.enabled": false,
+        "files.autoSave": "afterDelay",
+        "C_Cpp.default.cStandard": "c11",
+        "chat.disableAIFeatures": true
+      }
+    }
+  }
+}

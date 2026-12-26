@@ -1,0 +1,12 @@
+site/
+__pycache__/
+node_modules/
+*.o
+*.out
+*.exe
+# Course files that get.py brings. They are not public, so Git leaves them out.
+/code/
+/labs/
+/homework/
+/project-template/
+course-content.json

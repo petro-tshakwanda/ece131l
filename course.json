@@ -1,0 +1,19 @@
+{
+  "term": "Spring 2027",
+  "first_monday": "2027-01-18",
+  "break_after_week": 8,
+  "notes": {
+    "1": "Monday, Jan 18 is a holiday. No labs this week. Setup help in room 216 during lab hours, Tuesday to Thursday.",
+    "8": "Exam 1 on Tuesday. The lab is a debugging clinic."
+  },
+  "exam_1_week": 8,
+  "exam_2": "Finals week, May 10 to 15. The Registrar sets the exact time.",
+  "homework_due_week": {"1": 3, "2": 4, "3": 5, "4": 6, "5": 7, "6": 11, "7": 12, "8": 14},
+  "project_due_week": {
+    "Team and topic": 9,
+    "Proposal": 10,
+    "Working core": 13,
+    "Demo in lab": 15,
+    "Final submission": 15
+  }
+}

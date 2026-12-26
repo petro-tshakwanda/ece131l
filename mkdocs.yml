@@ -1,0 +1,54 @@
+site_name: ECE 131L Programming Fundamentals
+site_description: Learn to program in C. Course site for ECE 131L at The University of New Mexico.
+site_author: Dr. Petro M. Tshakwanda
+site_url: https://petro-tshakwanda.github.io/ece131l/
+edit_uri: ""
+use_directory_urls: false
+copyright: Dr. Petro M. Tshakwanda, Department of Electrical and Computer Engineering, The University of New Mexico. <a href="/ece131l/accessibility.html">Accessibility</a>
+theme:
+  name: material
+  custom_dir: theme
+  language: en
+  font: false
+  logo: assets/unm-ece-logo.png
+  favicon: assets/favicon.svg
+  features: [navigation.tabs, navigation.tabs.sticky, navigation.top, content.code.copy, search.suggest]
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-night, name: Switch to dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-sunny, name: Switch to light mode}
+extra_css: [stylesheets/extra.css]
+extra_javascript: [javascripts/labels.js]
+extra: {generator: false}
+plugins: [search]
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed: {alternate_style: true}
+  - pymdownx.tasklist: {custom_checkbox: true}
+  - toc: {permalink: true}
+validation:
+  links: {not_found: warn, anchors: info, unrecognized_links: warn}
+not_in_nav: |
+  accessibility.md
+  manage.md
+nav:
+  - Start here: index.md
+  - Schedule: schedule.md
+  - Syllabus: syllabus.md
+  - Setup: setup.md
+  - Course materials: materials.md
+  - Instructor Bio: instructor.md

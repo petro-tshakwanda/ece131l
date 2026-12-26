@@ -1,0 +1,90 @@
+rules_version = '2';
+
+// Who may read or change what. Firebase checks these rules on its own servers,
+// so nobody can get around them from a browser or a codespace.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function me() {
+      return request.auth.token.email;
+    }
+    // The course owner. Change this address if the course changes hands.
+    function isInstructor() {
+      return signedIn() && me() == 'pmushidi@unm.edu';
+    }
+    function isTA() {
+      return signedIn() && exists(/databases/$(database)/documents/staff/$(me()));
+    }
+    function isStudent() {
+      return signedIn() && exists(/databases/$(database)/documents/roster/$(me()));
+    }
+    function isMember() {
+      return isInstructor() || isTA() || isStudent();
+    }
+
+    // A window has an opening time, and a closing time or null (stays open).
+    function isOpen(w) {
+      return w != null && w.open <= request.time && (w.close == null || request.time < w.close);
+    }
+    function hasRelease(id) {
+      return exists(/databases/$(database)/documents/releases/$(id));
+    }
+    function release(id) {
+      return get(/databases/$(database)/documents/releases/$(id)).data;
+    }
+    function mySection() {
+      return get(/databases/$(database)/documents/roster/$(me())).data.section;
+    }
+    function openForAll(id) {
+      return hasRelease(id) && isOpen(release(id).all);
+    }
+    function openForMySection(id) {
+      return hasRelease(id) && mySection() in release(id).sections && isOpen(release(id).sections[mySection()]);
+    }
+    function openForMe(id) {
+      return exists(/databases/$(database)/documents/extras/$(me())) && id in get(/databases/$(database)/documents/extras/$(me())).data.items && isOpen(get(/databases/$(database)/documents/extras/$(me())).data.items[id]);
+    }
+    function openForTAs(id) {
+      return hasRelease(id) && (release(id).taPreview == true || isOpen(release(id).all));
+    }
+
+    // The pages and files themselves.
+    match /content/{id} {
+      allow get: if isInstructor()
+                 || (isTA() && (resource.data.kind == 'lab' || openForTAs(id)))
+                 || (isStudent() && (openForAll(id) || openForMySection(id) || openForMe(id)));
+      allow list, write: if isInstructor();
+    }
+
+    // Titles and opening times. Members see them so the site can say "Opens Tuesday".
+    match /items/{id} {
+      allow read: if isMember();
+      allow write: if isInstructor();
+    }
+    match /releases/{id} {
+      allow read: if isMember();
+      allow write: if isInstructor();
+    }
+    match /settings/{id} {
+      allow read: if isMember();
+      allow write: if isInstructor();
+    }
+
+    // People. Students can see only their own entry.
+    match /roster/{email} {
+      allow get: if isInstructor() || (signedIn() && me() == email);
+      allow list, write: if isInstructor();
+    }
+    match /staff/{email} {
+      allow get: if isInstructor() || (signedIn() && me() == email);
+      allow list, write: if isInstructor();
+    }
+    match /extras/{email} {
+      allow get: if isInstructor() || (signedIn() && me() == email);
+      allow list, write: if isInstructor();
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "ece131l-portal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/portal.js src/manage.js --bundle --minify --format=iife --target=es2022 --outdir=../docs/javascripts"
+  },
+  "dependencies": { "fflate": "^0.8.2", "read-excel-file": "^9.3.32" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}
