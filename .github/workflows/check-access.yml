@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
       - name: Test the access rules on a practice copy
         working-directory: firebase
         run: npx --yes firebase-tools@16 emulators:exec --only firestore --project demo-ece131l "node rules.test.mjs"
